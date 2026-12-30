@@ -1,0 +1,36 @@
+name: Mac build
+
+on:
+  push:
+    branches: [mac-build-0.23.0]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: ZapFast.app (Apple silicon)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test the fix
+        run: cargo test --locked --lib communities_refresh
+      - name: Build
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo build --locked --release --target aarch64-apple-darwin
+      - name: App bundle
+        run: |
+          bash packaging/macos/bundle.sh target/aarch64-apple-darwin/release/zapfast out/ZapFast.app 0.23.0
+          out/ZapFast.app/Contents/MacOS/zapfast --version
+          codesign --verify --strict --verbose=2 out/ZapFast.app
+          ditto -c -k --keepParent out/ZapFast.app out/ZapFast-0.23.0-fix.zip
+          shasum -a 256 out/ZapFast-0.23.0-fix.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ZapFast-0.23.0-fix
+          path: out/ZapFast-0.23.0-fix.zip
+          if-no-files-found: error
+          retention-days: 30
