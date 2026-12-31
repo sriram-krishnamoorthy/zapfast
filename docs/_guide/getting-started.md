@@ -101,7 +101,7 @@ After linking, the phone sends recent history. The chat list appears within
 seconds, and messages can take a few minutes to finish loading. ZapFast stores
 new messages in its own archive. When you scroll past the stored history,
 ZapFast asks your phone for older messages. The phone must be online. If it
-does not answer, ZapFast says so, and takes the warning back once it does. When an
+does not answer, ZapFast says so for a few seconds. When an
 older page arrives, the message you are reading stays where it is, so you can
 keep scrolling up from the same spot.
 

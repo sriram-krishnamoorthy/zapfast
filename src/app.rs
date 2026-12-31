@@ -6620,7 +6620,11 @@ impl App {
             Event::ConnectionError(message) => self.toast_connection_error(message),
             Event::PhoneSilent(message) => {
                 self.phone_silent = Some(message.clone());
-                self.toast_error(message);
+                // Nothing failed on this computer and the chat still offers
+                // the link, so the notice leaves by itself instead of
+                // following the reader from chat to chat.
+                self.toasts.retain(|toast| toast.message != message);
+                self.toast(message);
             }
             Event::PhoneAnswered => self.clear_phone_silence(),
             Event::Error(message) => {
@@ -13236,14 +13240,14 @@ impl App {
         };
         let said = self.toast_said(&message);
         self.announcer
-            .retract(crate::announcer::Category::Error, &said);
+            .retract(crate::announcer::Category::Toast, &said);
         if self
             .accounts
             .iter()
             .all(|account| account.phone_silent.as_ref() != Some(&message))
         {
             self.toasts
-                .retain(|toast| toast.kind != ToastKind::Error || toast.message != message);
+                .retain(|toast| toast.kind != ToastKind::Info || toast.message != message);
         }
     }
 
@@ -16680,6 +16684,29 @@ mod tests {
         assert_eq!(errors, ["Could not send"], "other errors wait to be read");
     }
 
+    /// A silent phone is no failure to dismiss: its notice leaves by itself,
+    /// while a real error waits to be read.
+    #[test]
+    fn the_phone_silence_toast_leaves_by_itself() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut app, _events) = App::headless(AppDirs::under(root.path()), Settings::default());
+        app.apply_backend_event(Event::Error("Could not save".into()), true);
+        app.apply_backend_event(Event::PhoneSilent("Phone silent".into()), true);
+        app.apply_backend_event(Event::PhoneSilent("Phone silent".into()), true);
+        assert_eq!(app.toasts.len(), 2, "a repeat does not stack");
+        app.tick(&egui::Context::default());
+        assert_eq!(app.toasts.len(), 2, "it is shown first");
+
+        for toast in &mut app.toasts {
+            toast.created = Instant::now()
+                .checked_sub(INFO_TOAST_LIFETIME)
+                .expect("the clock has run for a few seconds");
+        }
+        app.tick(&egui::Context::default());
+        let left: Vec<_> = app.toasts.iter().map(|toast| &*toast.message).collect();
+        assert_eq!(left, ["Could not save"]);
+    }
+
     /// Every account shares the one phone-silence toast. One phone answering
     /// leaves it up while another account's phone is still silent.
     #[test]
@@ -16699,7 +16726,7 @@ mod tests {
         let warned = |app: &App| {
             app.toasts
                 .iter()
-                .any(|toast| toast.kind == ToastKind::Error && toast.message == SILENT)
+                .any(|toast| toast.kind == ToastKind::Info && toast.message == SILENT)
         };
 
         first.send(Event::Error("Could not save".into())).unwrap();
